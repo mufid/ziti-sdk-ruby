@@ -13,4 +13,5 @@ module Ziti
   end
 
   autoload :Libziti, "ziti/libziti"
+  autoload :Native, "ziti/native"
 end
