@@ -112,12 +112,4 @@ class LibzitiTest < Minitest::Test
   end
 
   def url(path) = @http.url(path)
-
-  def with_env(vars)
-    saved = vars.keys.to_h { [it, ENV[it]] }
-    vars.each { |k, v| ENV[k] = v }
-    yield
-  ensure
-    saved.each { |k, v| ENV[k] = v }
-  end
 end
