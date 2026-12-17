@@ -1,0 +1,7 @@
+$LOAD_PATH.unshift File.expand_path("../../lib", __dir__)
+require "ziti"
+
+# A libziti the user points at with ZITI_LIBRARY needs no download.
+task :default do
+  Ziti::Libziti.fetch! unless ENV["ZITI_LIBRARY"]
+end
