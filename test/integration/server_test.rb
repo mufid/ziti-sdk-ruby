@@ -1,0 +1,61 @@
+require "integration_test"
+
+class ServerTest < IntegrationTest
+  def setup
+    super
+    @server = Ziti::Server.bind(service: ZitiNetwork::SERVICE, identity: server_identity)
+  end
+
+  def teardown
+    @server&.close
+  end
+
+  def test_bytes_round_trip_and_the_connection_names_its_caller
+    payload = Random.bytes(300_000)
+    echo = Thread.new do
+      connection = @server.accept
+      connection.write(connection.read(payload.bytesize))
+      [connection.class, connection.caller_id].tap { connection.close }
+    end
+
+    client = dial
+    client.write(payload)
+    echoed = client.read(payload.bytesize)
+    client.close
+
+    assert_equal payload, echoed
+    assert_equal [Ziti::Connection, "ruby-client"], echo.value
+  end
+
+  def test_a_plain_tcp_connection_is_dropped_and_a_ziti_client_still_gets_through
+    accepted = Thread.new { @server.accept.tap { it.write("hi") } }
+
+    intruder = TCPSocket.new("127.0.0.1", @server.addr[1])
+    assert dropped?(intruder), "the plain connection was kept open"
+    refute accepted.join(0.5), "accept returned the plain connection"
+
+    client = dial
+    assert_equal "hi", client.read(2)
+    assert_equal "ruby-client", accepted.value.caller_id
+  end
+
+  def test_closing_the_server_releases_the_service
+    @server.close
+
+    assert_predicate @server, :closed?
+    @server.close # a second close is harmless
+  end
+
+  def test_accept_nonblock_reports_that_nothing_waits
+    assert_equal :wait_readable, @server.accept_nonblock(exception: false)
+    assert_raises(IO::WaitReadable) { @server.accept_nonblock }
+  end
+
+  private
+
+  def dropped?(socket)
+    socket.wait_readable(5) && socket.read(1).nil?
+  rescue Errno::ECONNRESET
+    true
+  end
+end

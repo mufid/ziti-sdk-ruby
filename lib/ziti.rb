@@ -14,4 +14,6 @@ module Ziti
 
   autoload :Libziti, "ziti/libziti"
   autoload :Native, "ziti/native"
+  autoload :Server, "ziti/server"
+  autoload :Connection, "ziti/connection"
 end
