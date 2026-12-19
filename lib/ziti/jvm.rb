@@ -28,7 +28,6 @@ module Ziti
     @contexts_lock = Mutex.new
 
     class << self
-      # An identity is a path to an enrolled identity file, or the JSON itself.
       def context(identity)
         @contexts_lock.synchronize { @contexts[identity] ||= load_context(identity) }
       end
@@ -55,7 +54,8 @@ module Ziti
 
         Identity.load(identity)
       rescue Java::JavaLang::Exception => e
-        raise Error, "cannot load Ziti identity #{describe(identity)}#{": #{e.message}" unless inline?(identity)}"
+        # The error text of Jackson quotes the JSON it cannot read, and the JSON holds a private key.
+        raise Error, inline?(identity) ? "cannot load Ziti identity (inline JSON)" : "cannot load Ziti identity #{identity.inspect}: #{e.message}"
       end
 
       def wait_until_active(context, identity)
@@ -73,7 +73,6 @@ module Ziti
 
       def inline?(identity) = identity.lstrip.start_with?("{")
 
-      # The error text of Jackson quotes the JSON it cannot read, and the JSON holds a private key.
       def describe(identity) = inline?(identity) ? "(inline JSON)" : identity.inspect
     end
   end

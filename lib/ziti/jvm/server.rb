@@ -5,7 +5,6 @@ module Ziti
   # so IO.select and Puma work on it as on any TCPServer. The SDK cannot hand out a file descriptor,
   # so a bridge thread takes each Ziti connection from the SDK and relays it to that socket.
   class Server < TCPServer
-    # The caller of a Ziti connection that the bridge made to the loopback socket.
     Dial = Data.define(:caller_id)
 
     attr_reader :service

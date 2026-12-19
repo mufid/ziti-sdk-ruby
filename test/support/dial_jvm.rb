@@ -18,6 +18,8 @@ module Dial
 
     def read(length = nil) = @in.read(length)
 
+    def close_write = @channel.shutdown_output
+
     def close = @channel.close
   end
 
