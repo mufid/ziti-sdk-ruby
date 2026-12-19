@@ -29,6 +29,7 @@ if jruby
   end
 
   task test: :jars
+  task gem_check: :jars
 else
   desc "Download libziti into vendor/"
   task :libziti do
