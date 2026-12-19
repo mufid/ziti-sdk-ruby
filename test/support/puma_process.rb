@@ -4,8 +4,6 @@ require "uri"
 require "rbconfig"
 require "tmpdir"
 
-# Runs `puma -C puma.rb config.ru` as a subprocess, bound to a Ziti service
-# through `plugin :ziti`, the way a user's app would run.
 class PumaProcess
   BOOT_TIMEOUT = 90
 

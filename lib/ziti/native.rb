@@ -1,8 +1,6 @@
 require "ffi"
 
 module Ziti
-  # The zitilib part of libziti (ziti-sdk-c includes/ziti/zitilib.h). Calls that
-  # wait on the Ziti event loop release the GVL (blocking: true).
   module Native
     extend FFI::Library
 
@@ -33,12 +31,10 @@ module Ziti
     class << self
       def version = VersionInfo.new(ziti_get_version)[:version]
 
-      # Each load makes a new context, so share one per identity.
       def context(identity)
         @contexts_lock.synchronize { @contexts[identity] ||= load_context(identity) }
       end
 
-      # A negative code is a Ziti error, a positive one is an errno.
       def raise_error(code, what)
         raise Error.new("#{what}: #{ziti_errorstr(code)}", code:) if code.negative?
 
@@ -63,7 +59,6 @@ module Ziti
         handle.read_uint32
       end
 
-      # The identity may be the JSON itself, which holds the private key.
       def identity_label(identity) = identity.lstrip.start_with?("{") ? "(inline JSON)" : identity.inspect
     end
 

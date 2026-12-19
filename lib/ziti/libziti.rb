@@ -10,7 +10,6 @@ module Ziti
   module Libziti
     VERSION = "1.24.0"
 
-    # sha256 of each release asset ("ziti-sdk-<platform>.zip")
     PLATFORMS = {
       "Darwin-arm64" => "a380cd58cbe74da854ce9a1d8f9e87cbcca97913bfc002d9bd6ebdf28f908fbd",
       "Darwin-x86_64" => "af05fbd6321df95cf91b995ec84c2eecf3ef3b284b1623bc97e75d2e4691e6ab",
@@ -83,8 +82,6 @@ module Ziti
       end
     end
 
-    # Reads one file out of a zip archive with the standard library only: slim
-    # Docker images have no `unzip`, and a gem install must not need one.
     module Zip
       END_OF_CENTRAL_DIRECTORY = "PK\x05\x06".b
       CENTRAL_ENTRY = "PK\x01\x02".b

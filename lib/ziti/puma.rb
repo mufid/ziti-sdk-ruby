@@ -7,7 +7,6 @@ module Ziti
   # Lets Puma bind to a Ziti service: `bind "ziti://<service>?identity=<path>"`.
   module Puma
     Bind = Data.define(:service, :identity) do
-      # identity falls back to ZITI_IDENTITY, which holds a path or the identity JSON itself.
       def self.parse(url, env: ENV)
         uri = URI.parse(url)
         raise ArgumentError, "not a ziti:// URL: #{url}" unless uri.scheme == "ziti"

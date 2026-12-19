@@ -1,7 +1,5 @@
 require "socket"
 
-# A loopback HTTP server for the download tests. Routes map a path to
-# [status, headers, body].
 class HttpFixture
   attr_reader :port
 

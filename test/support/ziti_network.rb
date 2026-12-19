@@ -11,7 +11,6 @@ require "tmpdir"
 # otherwise read the logins in the real ~/.config/ziti.
 class ZitiNetwork
   SERVICE = "ruby-test".freeze
-  # Only the test that revokes its Bind policy hosts this one.
   REVOKE_SERVICE = "ruby-revoke".freeze
   REVOKE_BIND_POLICY = "ruby-revoke-bind".freeze
   IDENTITIES = {
@@ -49,8 +48,6 @@ class ZitiNetwork
     raise
   end
 
-  # Stops the controller and the router and starts them again on the same home
-  # and ports, as a reboot of the host does. Nothing is created again.
   def restart
     stop_quickstart
     spawn_quickstart

@@ -1,6 +1,5 @@
 require "zlib"
 
-# Builds a zip archive in memory, to test the zip reader of Ziti::Libziti.
 module ZipFixture
   def self.build(files, deflate: true)
     local = +"".b

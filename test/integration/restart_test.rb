@@ -1,7 +1,5 @@
 require "integration_test"
 
-# A one-host network restarts its controller and router with the host, and the
-# app keeps running.
 class RestartTest < IntegrationTest
   REBIND_TIMEOUT = 90
 
@@ -35,7 +33,7 @@ class RestartTest < IntegrationTest
       connection = @server.accept
       connection.write("pong")
     rescue SystemCallError
-      nil # the client went down with the old network
+      nil
     ensure
       connection&.close
     end

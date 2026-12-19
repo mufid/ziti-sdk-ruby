@@ -35,8 +35,6 @@ module Ziti
     end
     private_class_method :bind_and_listen
 
-    # Ziti_accept drops the connections that did not come through libziti, which
-    # a plain accept would hand out: any local process can reach the loopback port.
     def accept_nonblock(exception: true)
       caller_id = FFI::MemoryPointer.new(:char, CALLER_BUFFER_SIZE)
       fd = Native.Ziti_accept(fileno, caller_id, CALLER_BUFFER_SIZE)
