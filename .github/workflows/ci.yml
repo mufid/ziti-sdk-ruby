@@ -57,8 +57,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP/bin" ziti
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      # Without the CLI on PATH the integration tests skip and the run stays green.
-      - name: Check the ziti CLI is on PATH
+      - name: Fail when the ziti CLI is missing
         run: ziti --version
 
       - name: Unit and integration tests
@@ -67,7 +66,6 @@ jobs:
       - name: Install check
         run: bundle exec rake gem_check
 
-  # The java platform gem: Puma single mode on JRuby, through ziti-sdk-jvm.
   jruby:
     name: test (jruby)
     runs-on: ubuntu-latest
@@ -78,8 +76,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # JRuby 10 needs JDK 21 or newer. setup-ruby leaves JAVA_HOME to this step.
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - name: Pin Temurin 25, the JDK the README names as tested
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
@@ -99,15 +97,13 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP/bin" ziti
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      # Without the CLI on PATH the integration tests skip and the run stays green.
-      - name: Check the ziti CLI is on PATH
+      - name: Fail when the ziti CLI is missing
         run: ziti --version
 
       - name: Vendor the SDK jars
         run: bundle exec rake jars
 
-      # ziti-jars.lock pins the jar tree. A change here is a dependency change that needs a commit.
-      - name: Check ziti-jars.lock is unchanged
+      - name: Fail when rake jars changes ziti-jars.lock
         run: git diff --exit-code ziti-jars.lock
 
       - name: Unit and integration tests
