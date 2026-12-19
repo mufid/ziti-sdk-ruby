@@ -16,16 +16,17 @@ Rake::TestTask.new(:test) do |t|
 end
 
 if jruby
-  desc "Vendor the jars of the ziti-sdk-jvm dependency tree into lib/ziti/jars and write Jars.lock"
+  desc "Vendor the jars of the ziti-sdk-jvm dependency tree into lib/ziti/jars and write ziti-jars.lock"
   task :jars do
     require "bundler"
     require "tmpdir"
 
     # lock_jars also collects the jar requirements of every gem in the bundle (nokogiri, rbs). Hide the
     # Gemfile from it, and it takes the requirement of ziti.gemspec only.
-    Bundler.with_unbundled_env do
-      sh({"BUNDLE_GEMFILE" => File.join(Dir.tmpdir, "no-gemfile")}, "lock_jars", "--force", "--vendor-dir", "lib/ziti/jars")
-    end
+    # A file named Jars.lock in the working directory is loaded by every require_jar call of every gem (jruby-openssl
+    # among them), and fails on a machine that has not downloaded those jars. So the lock gets another name.
+    env = {"BUNDLE_GEMFILE" => File.join(Dir.tmpdir, "no-gemfile"), "JARS_LOCK" => "ziti-jars.lock"}
+    Bundler.with_unbundled_env { sh env, "lock_jars", "--force", "--vendor-dir", "lib/ziti/jars" }
   end
 
   task test: :jars

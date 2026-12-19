@@ -19,7 +19,7 @@ Gem::Specification.new do |spec|
     spec.platform = "java"
     spec.description = "Binds a Puma listener to an OpenZiti service through ziti-sdk-jvm, " \
                        "so the app needs no open TCP port."
-    spec.files = Dir["lib/**/*.rb"] - cruby_only + Dir["lib/ziti/jars/**/*.jar"] + ["Jars.lock", "LICENSE", "README.md"]
+    spec.files = Dir["lib/**/*.rb"] - cruby_only + Dir["lib/ziti/jars/**/*.jar"] + ["LICENSE", "README.md"]
     # `rake jars` vendors this tree into lib/ziti/jars. The exclusions are artifacts the SDK POM leaks
     # at runtime scope and the SDK never loads: clikt (a command line parser) and the Kotlin 1.3 stdlib.
     spec.requirements << "jar org.openziti:ziti, 0.36.1, " \

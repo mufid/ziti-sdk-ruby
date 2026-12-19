@@ -151,7 +151,7 @@ JRuby cannot adopt the native file descriptor that libziti hands out, so the FFI
 
 - It needs JRuby 10.1 (Ruby 4.0) and JDK 21 or newer. It is tested on JRuby 10.1.3.1 with Temurin 25.
 - RubyGems and Bundler pick the java platform gem. It has no extension and no dependency. It carries
-  32 jars (27 MB, a 25 MB gem), so `gem install` downloads nothing more. `Jars.lock` pins the jar tree.
+  32 jars (27 MB, a 25 MB gem), so `gem install` downloads nothing more. `ziti-jars.lock` pins the jar tree.
 - Puma single mode only. Puma has no cluster mode on JRuby.
 - `Ziti::Server` is a `TCPServer` on `127.0.0.1`, as on CRuby. A bridge thread relays every Ziti
   connection to it, so each byte is copied one more time and each connection takes two threads.
@@ -181,7 +181,7 @@ bundle exec rake test
 ```
 
 On JRuby, `rake test` first runs `rake jars`, which vendors the SDK jars into `lib/ziti/jars` (ignored by git)
-and rewrites `Jars.lock`. The gemspec builds a different gem on each engine, so delete `Gemfile.lock` when you switch
+and rewrites `ziti-jars.lock`. The gemspec builds a different gem on each engine, so delete `Gemfile.lock` when you switch
 between CRuby and JRuby. The libziti unit tests and the Puma cluster test run on CRuby only.
 
 The integration tests need the `ziti` CLI on `PATH`. They skip with a message when it is missing.
