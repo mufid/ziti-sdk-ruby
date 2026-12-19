@@ -1,8 +1,6 @@
 require "java"
 
 module Ziti
-  # The only code that talks to ziti-sdk-jvm: it loads the vendored jars and the identities, and
-  # turns the exceptions of the SDK into Ziti::Error.
   module Jvm
     JARS = File.expand_path("jars", __dir__)
     LOAD_TIMEOUT = 30
@@ -54,7 +52,7 @@ module Ziti
 
         Identity.load(identity)
       rescue Java::JavaLang::Exception => e
-        # The error text of Jackson quotes the JSON it cannot read, and the JSON holds a private key.
+        # Jackson errors quote the offending value, and an identity's JSON contains its private key.
         raise Error, inline?(identity) ? "cannot load Ziti identity (inline JSON)" : "cannot load Ziti identity #{identity.inspect}: #{e.message}"
       end
 

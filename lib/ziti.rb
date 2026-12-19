@@ -10,7 +10,8 @@ module Ziti
     end
   end
 
-  # CRuby calls libziti over FFI. JRuby has no way to adopt a native file descriptor, so it calls ziti-sdk-jvm.
+  # JRuby cannot wrap a native listening socket (TCPServer.for_fd raises IOError),
+  # so it cannot use the fd libziti hands out.
   if RUBY_ENGINE == "jruby"
     autoload :Jvm, "ziti/jvm"
     autoload :Server, "ziti/jvm/server"

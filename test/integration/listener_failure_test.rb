@@ -1,8 +1,8 @@
 require "integration_test"
 
 class ListenerFailureTest < IntegrationTest
-  # libziti notices the lost Bind policy within seconds. The SDK rechecks the service every 30s and
-  # then waits up to 5s for its answer: the first failure arrived 65s after the policy was deleted.
+  # libziti notices the lost Bind policy within seconds. ziti-sdk-jvm refreshes its service list every 60s
+  # and its bind loop rechecks every 30s: the first failure arrived 65s after the policy was deleted.
   LOST_SERVICE_TIMEOUT = RUBY_ENGINE == "jruby" ? 120 : 15
 
   def teardown

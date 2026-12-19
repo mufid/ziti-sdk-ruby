@@ -2,8 +2,6 @@ require "socket"
 
 module Ziti
   module Jvm
-    # Copies bytes both ways between an accepted Ziti channel and the loopback socket that
-    # reaches Puma, and passes the end of a stream on as a half-close.
     class Relay
       CHUNK = 16 * 1024
 
@@ -26,8 +24,8 @@ module Ziti
 
       def outbound = Java::JavaNioChannels::Channels.new_output_stream(@channel).to_io.tap { it.sync = true }
 
-      # readpartial passes on what has arrived. IO.copy_stream would wait for a full buffer.
-      # A failed copy means a peer is gone: close both ends, so the other direction stops too.
+      # JRuby's IO.copy_stream locks the socket for the whole blocking read,
+      # so a write to it from the other thread would wait.
       def forward(from, to)
         begin
           loop { to.write(from.readpartial(CHUNK)) }

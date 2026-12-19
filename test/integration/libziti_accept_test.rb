@@ -1,6 +1,5 @@
 require "integration_test"
 
-# Stubs the libziti calls of the CRuby Ziti::Server. The JVM Server has no such call.
 class LibzitiAcceptTest < IntegrationTest
   def setup
     super

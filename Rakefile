@@ -2,7 +2,6 @@ require "rake/testtask"
 
 jruby = RUBY_ENGINE == "jruby"
 
-# libziti and its FFI bindings exist only on CRuby, where Puma also has cluster mode.
 cruby_only_tests = %w[
   test/unit/libziti_test.rb
   test/unit/native_test.rb

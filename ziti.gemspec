@@ -1,7 +1,5 @@
 require_relative "lib/ziti/version"
 
-# One gemspec builds both gems, as nokogiri does: the CRuby gem calls libziti over
-# FFI, the java gem calls ziti-sdk-jvm with the jars vendored into it.
 jvm = RUBY_PLATFORM.include?("java")
 
 Gem::Specification.new do |spec|
@@ -20,8 +18,8 @@ Gem::Specification.new do |spec|
     spec.description = "Binds a Puma listener to an OpenZiti service through ziti-sdk-jvm, " \
                        "so the app needs no open TCP port."
     spec.files = Dir["lib/**/*.rb"] - cruby_only + Dir["lib/ziti/jars/**/*.jar"] + ["LICENSE", "README.md"]
-    # `rake jars` vendors this tree into lib/ziti/jars. The exclusions are artifacts the SDK POM leaks
-    # at runtime scope and the SDK never loads: clikt (a command line parser) and the Kotlin 1.3 stdlib.
+    # The SDK POM leaks clikt (used only by its samples) at runtime scope, and clikt brings the Kotlin 1.3
+    # stdlib-common. The SDK never loads either.
     spec.requirements << "jar org.openziti:ziti, 0.36.1, " \
                          "[com.github.ajalt:clikt, org.jetbrains.kotlin:kotlin-stdlib-common]"
   else
