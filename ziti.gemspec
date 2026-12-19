@@ -14,6 +14,7 @@ Gem::Specification.new do |spec|
   spec.extensions = ["ext/libziti/Rakefile"]
 
   spec.add_dependency "ffi", "~> 1.17"
+  spec.add_dependency "rubyzip", "~> 3.7"
   # The extension Rakefile needs it at install time.
   spec.add_dependency "rake"
 end

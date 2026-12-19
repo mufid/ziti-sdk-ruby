@@ -3,7 +3,7 @@ require "fileutils"
 require "net/http"
 require "rbconfig"
 require "uri"
-require "zlib"
+require "zip"
 
 module Ziti
   # Finds, and on request downloads, the prebuilt libziti from the ziti-sdk-c releases.
@@ -45,7 +45,7 @@ module Ziti
 
         FileUtils.mkdir_p(File.dirname(target))
         partial = "#{target}.#{Process.pid}.part"
-        File.binwrite(partial, Zip.read(archive, "lib/#{library_name(platform)}"))
+        File.binwrite(partial, read_entry(archive, "lib/#{library_name(platform)}"))
         File.chmod(0o755, partial)
         File.rename(partial, target)
         target
@@ -67,6 +67,11 @@ module Ziti
 
       def library_name(platform) = platform.start_with?("Darwin") ? "libziti.dylib" : "libziti.so"
 
+      def read_entry(archive, name)
+        entry = Zip::File.open_buffer(archive).find_entry(name) or raise Error, "#{name} is not in the archive"
+        entry.get_input_stream.read
+      end
+
       def download(url, redirects_left = MAX_REDIRECTS)
         uri = URI(url)
         response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https") { it.get(uri.request_uri) }
@@ -79,44 +84,6 @@ module Ziti
         else
           raise Error, "downloading #{url} failed: HTTP #{response.code}"
         end
-      end
-    end
-
-    module Zip
-      END_OF_CENTRAL_DIRECTORY = "PK\x05\x06".b
-      CENTRAL_ENTRY = "PK\x01\x02".b
-      STORED = 0
-      DEFLATED = 8
-
-      def self.read(archive, name)
-        eocd = archive.rindex(END_OF_CENTRAL_DIRECTORY) or raise Error, "not a zip archive"
-        count, directory_offset = archive.unpack("@#{eocd + 10}v@#{eocd + 16}V")
-        entry_at = directory_offset
-        count.times do
-          raise Error, "corrupt zip directory" unless archive.byteslice(entry_at, 4) == CENTRAL_ENTRY
-
-          method, crc, compressed_size, name_length, extra_length, comment_length, local_offset =
-            archive.unpack("@#{entry_at + 10}v@#{entry_at + 16}V@#{entry_at + 20}V@#{entry_at + 28}v3@#{entry_at + 42}V")
-          entry_name = archive.byteslice(entry_at + 46, name_length)
-          return extract(archive, local_offset, method, compressed_size, crc, name) if entry_name == name
-
-          entry_at += 46 + name_length + extra_length + comment_length
-        end
-        raise Error, "#{name} is not in the archive"
-      end
-
-      def self.extract(archive, local_offset, method, compressed_size, crc, name)
-        name_length, extra_length = archive.unpack("@#{local_offset + 26}v2")
-        data = archive.byteslice(local_offset + 30 + name_length + extra_length, compressed_size)
-        content =
-          case method
-          when STORED then data
-          when DEFLATED then Zlib::Inflate.new(-Zlib::MAX_WBITS).inflate(data)
-          else raise Error, "#{name} uses unsupported zip compression #{method}"
-          end
-        raise Error, "#{name} is corrupt (crc mismatch)" unless Zlib.crc32(content) == crc
-
-        content
       end
     end
   end
