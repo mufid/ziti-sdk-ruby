@@ -1,6 +1,8 @@
 require "integration_test"
 
 class BindFailureTest < IntegrationTest
+  FAILED_BINDS = 30
+
   def test_binding_a_service_without_a_bind_policy_raises_an_error_naming_the_service
     error = assert_raises(Ziti::Error) do
       Ziti::Server.bind(service: ZitiNetwork::SERVICE, identity: @network.identity("ruby-nobind"))
@@ -15,14 +17,14 @@ class BindFailureTest < IntegrationTest
     assert_includes error.message, "no-such-service"
   end
 
-  # One leaked socket per failed bind would add 30. libziti's own socket churn has added 6 at most.
+  # One leaked socket per failed bind would add FAILED_BINDS. libziti's own socket churn has added 6 at most.
   def test_failed_binds_do_not_leak_file_descriptors
     open_fds = -> { Dir.children("/dev/fd").size }
     assert_raises(Ziti::Error) { Ziti::Server.bind(service: "no-such-service", identity: server_identity) }
     sleep 0.5
     before = open_fds.call
-    30.times { assert_raises(Ziti::Error) { Ziti::Server.bind(service: "no-such-service", identity: server_identity) } }
+    FAILED_BINDS.times { assert_raises(Ziti::Error) { Ziti::Server.bind(service: "no-such-service", identity: server_identity) } }
 
-    assert_operator open_fds.call - before, :<, 15
+    assert_operator open_fds.call - before, :<, FAILED_BINDS / 2
   end
 end
