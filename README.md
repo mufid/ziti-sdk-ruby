@@ -38,7 +38,9 @@ bind "ziti://my-app"
 ZITI_IDENTITY=/run/secrets/my-app-host.json bundle exec puma -C config/puma.rb
 ```
 
-Rails rejects a Host header that is not in `config.hosts`. Add the name your clients use.
+Only Rails in development checks the Host header. Production starts with an empty `config.hosts`.
+In development, add the intercept name of the service (see below) to `config.hosts`, or set
+`RAILS_DEVELOPMENT_HOSTS=my-app.ziti`.
 
 `bin/rails server` keeps the binds of `config/puma.rb` only when you run it without `-b` and `-p`.
 Puma's rack handler clears the binds when it gets a host or a port.
@@ -68,7 +70,10 @@ It is a `String`, or `nil` when libziti cannot tell (see Limits).
 Run these with the `ziti` CLI, logged in to your controller as an admin.
 
 ```sh
-ziti edge create service my-app -a my-app.service
+# The intercept config lets Ziti Desktop Edge and ziti-edge-tunnel clients reach the service as my-app.ziti:80.
+ziti edge create config my-app-intercept intercept.v1 \
+  '{"protocols":["tcp"],"addresses":["my-app.ziti"],"portRanges":[{"low":80,"high":80}]}'
+ziti edge create service my-app --configs my-app-intercept
 ziti edge create identity my-app-host -a my-app.hosts -o my-app-host.jwt
 ziti edge enroll my-app-host.jwt -o my-app-host.json
 
@@ -121,13 +126,17 @@ The accepted `Ziti::Connection` is a `TCPSocket`, so Puma reads and writes it li
 - Puma only. The gem prepends to `Puma::Binder#parse`. It is tested with Puma 8.2.
 - `caller_id` is `nil` in Puma cluster workers. libziti runs its loop in the parent, and a forked
   worker can only accept. Requests are served as usual.
-- Cluster mode worked on macOS arm64 without `OBJC_DISABLE_INITIALIZE_FORK_SAFETY`.
 - Hosting only. There is no dial API, no intercept and no enrollment API.
 - The loopback port is open to local processes. They are dropped at accept, but they can connect.
   `Ziti::Server` has no `sysaccept` for this reason.
 - The prebuilt Linux library links `libssl.so.3`.
-- The controller learns of a new host a moment after the bind returns (under 50 ms on a local
-  network). A client that dials in that moment fails, so retry the first dial.
+- A client that dials in the first moment after the bind (under 50 ms on a local network) fails,
+  because the controller does not know the new host yet, so retry the first dial.
+- If the identity loses its Bind permission, or the service is deleted, the listener stops for good.
+  Puma logs one `Ziti::Error` that says so and serves nothing more. Restart the app. In cluster
+  workers nothing is logged.
+- A controller or router restart needs no app restart. libziti rebinds on its own (tested, up to
+  20 seconds), and clients that dial meanwhile fail.
 
 ## Development
 
