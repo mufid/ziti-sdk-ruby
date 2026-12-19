@@ -58,35 +58,35 @@ class ServerTest < IntegrationTest
     client&.close
   end
 
-def test_a_client_that_stops_sending_still_gets_its_reply
-  upcase = Thread.new do
-    connection = @server.accept
-    connection.write(connection.read.upcase)
-    connection.close
+  def test_a_client_that_stops_sending_still_gets_its_reply
+    upcase = Thread.new do
+      connection = @server.accept
+      connection.write(connection.read.upcase)
+      connection.close
+    end
+
+    client = dial
+    client.write("hello")
+    client.close_write
+
+    assert_equal "HELLO", client.read
+    assert upcase.join(5), "the server never saw the end of the request"
+  ensure
+    client&.close
   end
 
-  client = dial
-  client.write("hello")
-  client.close_write
+  def test_binds_with_the_identity_json_in_place_of_its_path
+    @server.close
+    @network.wait_until_service_is_unhosted
+    @server = Ziti::Server.bind(service: ZitiNetwork::SERVICE, identity: File.read(server_identity))
+    accepted = Thread.new { @server.accept.tap { it.write("hi") } }
 
-  assert_equal "HELLO", client.read
-  assert upcase.join(5), "the server never saw the end of the request"
-ensure
-  client&.close
-end
-
-def test_binds_with_the_identity_json_in_place_of_its_path
-  @server.close
-  @network.wait_until_service_is_unhosted
-  @server = Ziti::Server.bind(service: ZitiNetwork::SERVICE, identity: File.read(server_identity))
-  accepted = Thread.new { @server.accept.tap { it.write("hi") } }
-
-  client = dial
-  assert_equal "hi", client.read(2)
-  assert_equal "ruby-client", accepted.value.caller_id
-ensure
-  client&.close
-end
+    client = dial
+    assert_equal "hi", client.read(2)
+    assert_equal "ruby-client", accepted.value.caller_id
+  ensure
+    client&.close
+  end
 
   def test_accept_nonblock_reports_that_nothing_waits
     assert_equal :wait_readable, @server.accept_nonblock(exception: false)

@@ -10,7 +10,11 @@ class JvmTest < Minitest::Test
   end
 
   def test_inline_identity_json_is_not_echoed_in_errors
-    error = assert_raises(Ziti::Error) { Ziti::Jvm.context('{"id": {"key": "secret-key"}}') }
+    json = '{"ztAPI":"x","id":"secret-key"}'
+    sdk_error = assert_raises(Java::JavaLang::Exception) { Ziti::Jvm::Identity.load(json) }
+    assert_includes sdk_error.message, "secret-key", "the SDK no longer quotes the value, so this test proves nothing"
+
+    error = assert_raises(Ziti::Error) { Ziti::Jvm.context(json) }
 
     refute_includes error.message, "secret-key"
   end
