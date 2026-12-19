@@ -39,7 +39,7 @@ class ServerTest < IntegrationTest
     assert_equal "ruby-client", accepted.value.caller_id
   end
 
-  def test_closing_the_server_releases_the_service_and_a_second_close_is_harmless
+  def test_closing_the_server_releases_the_service_for_a_new_bind_and_a_second_close_is_harmless
     @network.wait_until_service_is_hosted
 
     @server.close
@@ -47,6 +47,15 @@ class ServerTest < IntegrationTest
 
     assert_predicate @server, :closed?
     @network.wait_until_service_is_unhosted
+
+    @server = Ziti::Server.bind(service: ZitiNetwork::SERVICE, identity: server_identity)
+    accepted = Thread.new { @server.accept.tap { it.write("hi") } }
+
+    client = dial
+    assert_equal "hi", client.read(2)
+    assert_equal "ruby-client", accepted.value.caller_id
+  ensure
+    client&.close
   end
 
   def test_accept_nonblock_reports_that_nothing_waits
