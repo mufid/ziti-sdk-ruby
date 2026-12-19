@@ -21,7 +21,7 @@ class PumaProcess
 
   def start
     @pid = Process.spawn(RbConfig.ruby, Gem.bin_path("puma", "puma"), "-C", puma_rb, config_ru,
-                         chdir: @dir, out: log_path, err: log_path, pgroup: true)
+                         chdir: @dir, out: log_path, err: %i[child out], pgroup: true)
     wait_until_booted
     self
   rescue

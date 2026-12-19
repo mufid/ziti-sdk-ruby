@@ -18,6 +18,8 @@ class PumaTest < IntegrationTest
   end
 
   def test_cluster_mode_serves_http_over_ziti_but_workers_cannot_tell_who_called
+    skip "Puma has no cluster mode on JRuby: the JVM cannot fork" if RUBY_ENGINE == "jruby"
+
     start_puma(CALLER_ID_APP, workers: 2)
 
     assert_equal [200, ""], http_get
