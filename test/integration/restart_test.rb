@@ -32,8 +32,6 @@ class RestartTest < IntegrationTest
     loop do
       connection = @server.accept
       connection.write("pong")
-    rescue SystemCallError
-      nil
     ensure
       connection&.close
     end
