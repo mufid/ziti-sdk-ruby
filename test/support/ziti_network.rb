@@ -11,6 +11,9 @@ require "tmpdir"
 # otherwise read the logins in the real ~/.config/ziti.
 class ZitiNetwork
   SERVICE = "ruby-test".freeze
+  # Only the test that revokes its Bind policy hosts this one.
+  REVOKE_SERVICE = "ruby-revoke".freeze
+  REVOKE_BIND_POLICY = "ruby-revoke-bind".freeze
   IDENTITIES = {
     "ruby-server" => "ruby.servers",
     "ruby-client" => "ruby.clients",
@@ -73,6 +76,8 @@ class ZitiNetwork
 
   def wait_until_service_is_unhosted = wait_until("the service still has a terminator") { terminators.empty? }
 
+  def delete_service_policy(name) = cli("edge", "delete", "service-policy", name)
+
   def terminators = json("edge", "list", "terminators", "-j").fetch("data")
 
   private
@@ -120,7 +125,7 @@ class ZitiNetwork
   end
 
   def create_entities
-    cli("edge", "create", "service", SERVICE)
+    [SERVICE, REVOKE_SERVICE].each { cli("edge", "create", "service", it) }
     IDENTITIES.each do |name, role|
       jwt = File.join(dir, "#{name}.jwt")
       cli("edge", "create", "identity", name, "-a", role, "-o", jwt)
@@ -128,6 +133,8 @@ class ZitiNetwork
     end
     cli("edge", "create", "service-policy", "ruby-bind", "Bind", "--identity-roles", "#ruby.servers", "--service-roles", "@#{SERVICE}")
     cli("edge", "create", "service-policy", "ruby-dial", "Dial", "--identity-roles", "#ruby.clients", "--service-roles", "@#{SERVICE}")
+    cli("edge", "create", "service-policy", REVOKE_BIND_POLICY, "Bind", "--identity-roles", "#ruby.servers", "--service-roles", "@#{REVOKE_SERVICE}")
+    cli("edge", "create", "service-policy", "ruby-revoke-dial", "Dial", "--identity-roles", "#ruby.clients", "--service-roles", "@#{REVOKE_SERVICE}")
     cli("edge", "create", "edge-router-policy", "ruby-routers", "--identity-roles", "#all", "--edge-router-roles", "#all")
     cli("edge", "create", "service-edge-router-policy", "ruby-service-routers", "--service-roles", "#all", "--edge-router-roles", "#all")
   end

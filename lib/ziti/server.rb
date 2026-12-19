@@ -45,7 +45,7 @@ module Ziti
       code = Native.Ziti_last_error
       return would_block(exception) if code == Errno::EAGAIN::Errno
 
-      Native.raise_error(code, "cannot accept on Ziti service #{service.inspect}")
+      fail_for_good(code)
     end
 
     def accept
@@ -74,6 +74,23 @@ module Ziti
     def connection(fd, caller_id)
       id = caller_id.read_string.force_encoding(Encoding::UTF_8)
       Connection.for_fd(fd).tap { it.caller_id = id unless id.empty? }
+    end
+
+    # libziti leaves a connection pending on the socket after the service is lost
+    # (the Bind policy is gone, or the service is deleted), so select would wake
+    # for ever on a listener that cannot accept. Take that connection off, and
+    # fail once instead of on every wake-up.
+    def fail_for_good(code)
+      drain_pending
+      reason = code.negative? ? Native.ziti_errorstr(code) : SystemCallError.new(nil, code).message
+      raise Error.new("Ziti service #{service.inspect} failed: #{reason}. It cannot accept again until the app restarts and binds again.", code: (code if code.negative?))
+    end
+
+    def drain_pending
+      plain_accept = TCPServer.instance_method(:accept_nonblock)
+      while (pending = plain_accept.bind_call(self, exception: false)) != :wait_readable
+        pending.close
+      end
     end
 
     def would_block(exception)
