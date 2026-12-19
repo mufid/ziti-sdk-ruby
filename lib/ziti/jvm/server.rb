@@ -1,11 +1,25 @@
 require "socket"
 
 module Ziti
-  # Listens on a Ziti service. The socket is a real one on the loopback, as in the CRuby edition,
-  # so IO.select and Puma work on it as on any TCPServer. The SDK cannot hand out a file descriptor,
-  # so a bridge thread takes each Ziti connection from the SDK and relays it to that socket.
+  # Listens on a Ziti service. The socket is a real one on the loopback, so IO.select and Puma work on it
+  # as on any TCPServer. ziti-sdk-jvm has no file descriptor to hand out, so a bridge thread relays each
+  # Ziti connection to that socket.
   class Server < TCPServer
-    Dial = Data.define(:caller_id)
+    Dial = Data.define(:caller_id) do
+      def accepted(socket)
+        Connection.for_fd(socket.fileno).tap do |connection|
+          socket.autoclose = false
+          connection.caller_id = caller_id unless caller_id.to_s.empty?
+        end
+      end
+    end
+
+    ServiceLost = Data.define(:error) do
+      def accepted(socket)
+        socket.close
+        raise error
+      end
+    end
 
     attr_reader :service
 
@@ -22,8 +36,8 @@ module Ziti
       listen(backlog)
       @service = service
       @channel = channel
-      @expected = {} # loopback port of a connection the bridge made => its Dial, or the Error that ends the service
-      @expected_lock = Mutex.new
+      @bridged_by_port = {}
+      @bridged_lock = Mutex.new
       Thread.new { bridge_connections }
     end
 
@@ -32,10 +46,10 @@ module Ziti
         socket = super(exception: false)
         return would_block(exception) if socket == :wait_readable
 
-        expected = expected_by_peer_port(socket)
-        return connection(socket, expected) if expected
+        bridged = take_bridged(socket)
+        return bridged.accepted(socket) if bridged
 
-        socket.close # a local process dialed the loopback port: only the bridge makes Ziti connections
+        socket.close
       end
     end
 
@@ -48,7 +62,6 @@ module Ziti
       end
     end
 
-    # sysaccept would skip the Ziti filter.
     undef_method :sysaccept
 
     def close
@@ -56,8 +69,8 @@ module Ziti
 
       @channel.close
       super
-      @expected_lock.synchronize { @expected.clear }
-      @lost&.close
+      @bridged_lock.synchronize { @bridged_by_port.clear }
+      @failing_connection&.close
     end
 
     private
@@ -65,65 +78,60 @@ module Ziti
     def bridge_connections
       loop { bridge(@channel.accept.get) }
     rescue Java::JavaNioChannels::ClosedChannelException
-      nil # close ran
+      nil
     rescue Java::JavaUtilConcurrent::ExecutionException => e
       case e.cause
       when Java::JavaNioChannels::ClosedChannelException then nil
       # Only a BindException means the service is gone: the SDK stops hosting it and fails every accept
       # from then on. Any other failure is one dial lost halfway, and the service goes on.
-      when Java::JavaNet::BindException then lose(e.cause)
+      when Java::JavaNet::BindException then fail_next_accept(e.cause)
       else retry
       end
     end
 
     def bridge(channel)
       Thread.new do
-        socket = connect_to_self(Dial.new(channel.remote_address.caller_id))
-        Jvm::Relay.new(channel, socket).run
+        dial = Dial.new(channel.remote_address.caller_id)
+        Jvm::Relay.new(channel, connect_from_recorded_port(dial)).run
       rescue IOError, SystemCallError, Java::JavaLang::Exception
         channel.close
+      ensure
+        forget(dial)
       end
     end
 
-    # The listener keeps one connection pending after the service is lost, so select wakes once, and
-    # accept raises the error in place of returning the connection.
-    def lose(cause)
-      @lost = connect_to_self(Error.new("Ziti service #{service.inspect} failed: #{cause.message}. " \
-                                        "It cannot accept again until the app restarts and binds again."))
+    def fail_next_accept(cause)
+      error = Error.new("Ziti service #{service.inspect} failed: #{cause.message}. " \
+                        "It cannot accept again until the app restarts and binds again.")
+      @failing_connection = connect_from_recorded_port(ServiceLost.new(error))
     rescue IOError, SystemCallError
       nil
     end
 
-    # Records the port before the connect: accept could run first, and would drop the connection.
-    def connect_to_self(expected)
+    def connect_from_recorded_port(bridged)
       socket = Socket.new(:INET, :STREAM)
       socket.bind(Addrinfo.tcp("127.0.0.1", 0))
-      port = socket.local_address.ip_port
-      @expected_lock.synchronize { @expected[port] = expected }
+      record(socket.local_address.ip_port, bridged)
       socket.connect(local_address)
       socket
     rescue
-      @expected_lock.synchronize { @expected.delete(port) }
+      forget(bridged)
       socket&.close
       raise
     end
 
-    def expected_by_peer_port(socket)
-      @expected_lock.synchronize { @expected.delete(socket.remote_address.ip_port) }
-    rescue SystemCallError
-      nil # the peer is already gone
+    def record(port, bridged)
+      @bridged_lock.synchronize { @bridged_by_port[port] = bridged }
     end
 
-    def connection(socket, expected)
-      if expected.is_a?(Error)
-        socket.close
-        raise expected
-      end
+    def take_bridged(socket)
+      @bridged_lock.synchronize { @bridged_by_port.delete(socket.remote_address.ip_port) }
+    rescue SystemCallError
+      nil
+    end
 
-      Connection.for_fd(socket.fileno).tap do |connection|
-        socket.autoclose = false
-        connection.caller_id = expected.caller_id unless expected.caller_id.to_s.empty?
-      end
+    def forget(bridged)
+      @bridged_lock.synchronize { @bridged_by_port.delete_if { |_, entry| entry.equal?(bridged) } }
     end
 
     def would_block(exception)
