@@ -15,13 +15,14 @@ class BindFailureTest < IntegrationTest
     assert_includes error.message, "no-such-service"
   end
 
-  # libziti threads open and close descriptors of their own, so allow some drift
-  # but not one leaked socket per failed bind.
+  # One leaked socket per failed bind would add 30. libziti's own socket churn has added 6 at most.
   def test_failed_binds_do_not_leak_file_descriptors
     open_fds = -> { Dir.children("/dev/fd").size }
+    assert_raises(Ziti::Error) { Ziti::Server.bind(service: "no-such-service", identity: server_identity) }
+    sleep 0.5
     before = open_fds.call
-    10.times { assert_raises(Ziti::Error) { Ziti::Server.bind(service: "no-such-service", identity: server_identity) } }
+    30.times { assert_raises(Ziti::Error) { Ziti::Server.bind(service: "no-such-service", identity: server_identity) } }
 
-    assert_operator open_fds.call - before, :<, 5
+    assert_operator open_fds.call - before, :<, 15
   end
 end
