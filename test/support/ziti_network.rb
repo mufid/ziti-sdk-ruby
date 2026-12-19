@@ -7,8 +7,8 @@ require "tmpdir"
 
 # A throwaway Ziti network (controller and router in one `ziti edge quickstart`
 # process) with the identities and the service the tests need. It lives in a
-# temp dir and loopback ports, and its HOME is a temp dir: the `ziti` CLI would
-# otherwise read the logins in the real ~/.config/ziti.
+# temp dir and loopback ports, and its HOME is a temp dir: the `ziti` CLI keeps its
+# logins in ~/.ziti/ziti-cli.json, and would otherwise use the real ones.
 class ZitiNetwork
   SERVICE = "ruby-test".freeze
   REVOKE_SERVICE = "ruby-revoke".freeze
