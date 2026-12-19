@@ -1,0 +1,143 @@
+# ziti
+
+Serve a Rails or Rack app on an [OpenZiti](https://openziti.io) service through Puma.
+The app opens no TCP port to the network. Ziti clients reach it through the overlay.
+
+The gem calls the prebuilt libziti (ziti-sdk-c 1.24.0) over FFI. It only hosts a service.
+It has no dial API, no intercepts and no enrollment API. Use the `ziti` CLI for those.
+
+## Install
+
+```ruby
+# Gemfile
+gem "ziti", require: false
+```
+
+The gem needs Ruby 4.0 or newer. `gem install` runs an extension that downloads libziti for
+your platform (macOS or Linux, arm64 or x86_64) and checks its sha256. The file goes to
+`vendor/libziti/<version>/` inside the installed gem.
+
+- Offline or custom build: set `ZITI_LIBRARY` to the path of a libziti file. The install then
+  skips the download, and the gem loads that file.
+- Download later: `ruby -rziti -e 'Ziti::Libziti.fetch!'`.
+- `gem "ziti", path: "..."` builds no extension. Run `bundle exec rake libziti` in the checkout,
+  or set `ZITI_LIBRARY`.
+
+`require "ziti"` does not load libziti. The library loads when the app first binds a service.
+
+## Use with Rails
+
+```ruby
+# config/puma.rb
+plugin :ziti
+bind "ziti://my-app"
+# Delete `port ENV.fetch("PORT", 3000)` to stop listening on TCP at all.
+```
+
+```sh
+ZITI_IDENTITY=/run/secrets/my-app-host.json bundle exec puma -C config/puma.rb
+```
+
+Rails rejects a Host header that is not in `config.hosts`. Add the name your clients use.
+
+`bin/rails server` keeps the binds of `config/puma.rb` only when you run it without `-b` and `-p`.
+Puma's rack handler clears the binds when it gets a host or a port.
+
+## Use with plain Rack
+
+```ruby
+# config.ru
+run ->(env) { [200, {"content-type" => "text/plain"}, ["Hello #{env["puma.socket"].caller_id}"]] }
+```
+
+```ruby
+# config/puma.rb
+plugin :ziti
+bind "ziti://my-app?identity=/run/secrets/my-app-host.json"
+```
+
+```sh
+bundle exec puma -C config/puma.rb config.ru
+```
+
+`env["puma.socket"].caller_id` is the name of the Ziti identity that dialed.
+It is a `String`, or `nil` when libziti cannot tell (see Limits).
+
+## Create the identity and the service
+
+Run these with the `ziti` CLI, logged in to your controller as an admin.
+
+```sh
+ziti edge create service my-app -a my-app.service
+ziti edge create identity my-app-host -a my-app.hosts -o my-app-host.jwt
+ziti edge enroll my-app-host.jwt -o my-app-host.json
+
+# The app identity may host the service.
+ziti edge create service-policy my-app-bind Bind \
+  --identity-roles '#my-app.hosts' --service-roles '@my-app'
+
+# Your clients may dial it.
+ziti edge create service-policy my-app-dial Dial \
+  --identity-roles '#my-app.clients' --service-roles '@my-app'
+```
+
+The app identity also needs an edge router. Check that an edge router policy and a service edge
+router policy cover the identity and the service. Quickstart networks have them.
+
+`my-app-host.json` holds a private key. Keep it out of the repository.
+
+## The URL
+
+```
+ziti://<service>[?identity=<path>]
+```
+
+- `<service>` is the URL host, percent-decoded. Write a space as `%20`.
+- `identity` is a path to an enrolled identity file, percent-decoded.
+- Without `identity`, the gem reads `ZITI_IDENTITY`. It holds a path, or the identity JSON itself,
+  so a secret can live in the environment and not in a file.
+- With neither, Puma stops at boot with an `ArgumentError` that names both.
+
+A bind that fails raises `Ziti::Error`. Its message names the service, for example when the
+identity has no Bind policy. Loading an identity gives up after 30 seconds when the controller
+does not answer.
+
+libziti prints its own log lines to stderr. `ZITI_LOG` sets their level.
+
+## How it works
+
+`Ziti::Server.bind` loads the identity and asks libziti for a socket bound to the service.
+libziti makes it a real listening socket on `127.0.0.1` and, for every Ziti client, connects to
+that port and bridges the Ziti connection to it.
+The Puma bind scheme adds this `Ziti::Server`, a `TCPServer`, to Puma's listeners, so Puma's
+select and accept loop run unchanged.
+Puma's accept calls `Ziti_accept`, which returns the connection with the caller's identity name
+and closes any connection that libziti did not make, such as a local process that dials the
+loopback port.
+The accepted `Ziti::Connection` is a `TCPSocket`, so Puma reads and writes it like any socket.
+
+## Limits
+
+- Puma only. The gem prepends to `Puma::Binder#parse`. It is tested with Puma 8.2.
+- `caller_id` is `nil` in Puma cluster workers. libziti runs its loop in the parent, and a forked
+  worker can only accept. Requests are served as usual.
+- Cluster mode worked on macOS arm64 without `OBJC_DISABLE_INITIALIZE_FORK_SAFETY`.
+- Hosting only. There is no dial API, no intercept and no enrollment API.
+- The loopback port is open to local processes. They are dropped at accept, but they can connect.
+  `Ziti::Server` has no `sysaccept` for this reason.
+- The prebuilt Linux library links `libssl.so.3`.
+
+## Development
+
+```sh
+bundle install
+bundle exec rake test
+```
+
+The integration tests need the `ziti` CLI on `PATH`. They skip with a message when it is missing.
+They start `ziti edge quickstart` on free loopback ports with a temporary `HOME`, create identities
+and a service, and stop everything when the suite ends.
+
+## License
+
+Apache-2.0, like ziti-sdk-c.
