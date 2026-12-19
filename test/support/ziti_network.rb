@@ -40,30 +40,26 @@ class ZitiNetwork
   end
 
   def start
-    controller_port, router_port = free_ports(2)
-    @pid = Process.spawn(@env, "ziti", "edge", "quickstart", "--home", File.join(dir, "home"),
-                         "--ctrl-address", "127.0.0.1", "--router-address", "127.0.0.1",
-                         "--ctrl-port", controller_port.to_s, "--router-port", router_port.to_s,
-                         out: log_path, err: log_path, pgroup: true)
-    wait_for_router(controller_port)
+    @ports = free_ports(2)
+    spawn_quickstart
+    wait_for_router
     create_entities
   rescue
     stop
     raise
   end
 
-  def stop
-    return unless @pid
+  # Stops the controller and the router and starts them again on the same home
+  # and ports, as a reboot of the host does. Nothing is created again.
+  def restart
+    stop_quickstart
+    spawn_quickstart
+    wait_for_router
+  end
 
-    Process.kill("TERM", -@pid)
-    Timeout.timeout(15) { Process.wait(@pid) }
-  rescue Errno::ESRCH, Errno::ECHILD
-    nil
-  rescue Timeout::Error
-    Process.kill("KILL", -@pid)
-    Process.wait(@pid)
+  def stop
+    stop_quickstart
   ensure
-    @pid = nil
     FileUtils.remove_entry(dir) if File.directory?(dir)
   end
 
@@ -83,6 +79,28 @@ class ZitiNetwork
   private
 
   def log_path = File.join(dir, "quickstart.log")
+
+  def spawn_quickstart
+    controller_port, router_port = @ports
+    @pid = Process.spawn(@env, "ziti", "edge", "quickstart", "--home", File.join(dir, "home"),
+                         "--ctrl-address", "127.0.0.1", "--router-address", "127.0.0.1",
+                         "--ctrl-port", controller_port.to_s, "--router-port", router_port.to_s,
+                         out: [log_path, "a"], err: [log_path, "a"], pgroup: true)
+  end
+
+  def stop_quickstart
+    return unless @pid
+
+    Process.kill("TERM", -@pid)
+    Timeout.timeout(15) { Process.wait(@pid) }
+  rescue Errno::ESRCH, Errno::ECHILD
+    nil
+  rescue Timeout::Error
+    Process.kill("KILL", -@pid)
+    Process.wait(@pid)
+  ensure
+    @pid = nil
+  end
 
   def free_ports(count)
     servers = Array.new(count) { TCPServer.new("127.0.0.1", 0) }
@@ -108,17 +126,17 @@ class ZitiNetwork
   # The CLI may print a notice (a token refresh) before the JSON.
   def json(*args) = JSON.parse(cli(*args).slice(/^\{.*\}\s*\z/m))
 
-  def wait_for_router(controller_port)
+  def wait_for_router
     deadline = Time.now + STARTUP_TIMEOUT
-    until router_online?(controller_port)
+    until router_online?
       raise "Ziti quickstart not ready after #{STARTUP_TIMEOUT}s:\n#{File.read(log_path).lines.last(20).join}" if Time.now > deadline
 
       sleep 0.5
     end
   end
 
-  def router_online?(controller_port)
-    cli("edge", "login", "127.0.0.1:#{controller_port}", "-u", "admin", "-p", "admin", "-y")
+  def router_online?
+    cli("edge", "login", "127.0.0.1:#{@ports.first}", "-u", "admin", "-p", "admin", "-y")
     json("edge", "list", "edge-routers", "-j").fetch("data").any? { it["isOnline"] }
   rescue RuntimeError, JSON::ParserError
     false

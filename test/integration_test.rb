@@ -6,8 +6,11 @@ require "ziti_network"
 class IntegrationTest < Minitest::Test
   def setup
     skip "the `ziti` CLI is not on PATH: integration tests need `ziti edge quickstart`" unless ZitiNetwork.available?
-    @network = ZitiNetwork.instance
+    @network = start_network
   end
+
+  # The tests share one network. A test that restarts it starts its own.
+  def start_network = ZitiNetwork.instance
 
   def after_teardown
     @network&.wait_until_service_is_unhosted
