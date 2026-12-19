@@ -2,6 +2,7 @@ require "fileutils"
 require "json"
 require "open3"
 require "socket"
+require "timeout"
 require "tmpdir"
 
 # A throwaway Ziti network (controller and router in one `ziti edge quickstart`
@@ -65,6 +66,15 @@ class ZitiNetwork
 
   def identity(name) = File.join(dir, "#{name}.json")
 
+  # The controller learns of a terminator (a host of the service) a moment after
+  # Ziti_bind returns, and forgets it a moment after the server closes. A dial in
+  # between fails, so the tests wait for the service to be in the state they need.
+  def wait_until_service_is_hosted = wait_until("the service has no terminator") { terminators.any? }
+
+  def wait_until_service_is_unhosted = wait_until("the service still has a terminator") { terminators.empty? }
+
+  def terminators = json("edge", "list", "terminators", "-j").fetch("data")
+
   private
 
   def log_path = File.join(dir, "quickstart.log")
@@ -81,6 +91,18 @@ class ZitiNetwork
     output
   end
 
+  def wait_until(complaint, timeout: 15)
+    deadline = Time.now + timeout
+    until yield
+      raise "#{complaint} after #{timeout}s" if Time.now > deadline
+
+      sleep 0.1
+    end
+  end
+
+  # The CLI may print a notice (a token refresh) before the JSON.
+  def json(*args) = JSON.parse(cli(*args).slice(/^\{.*\}\s*\z/m))
+
   def wait_for_router(controller_port)
     deadline = Time.now + STARTUP_TIMEOUT
     until router_online?(controller_port)
@@ -92,7 +114,7 @@ class ZitiNetwork
 
   def router_online?(controller_port)
     cli("edge", "login", "127.0.0.1:#{controller_port}", "-u", "admin", "-p", "admin", "-y")
-    JSON.parse(cli("edge", "list", "edge-routers", "-j").slice(/^\{.*\}\s*\z/m)).fetch("data").any? { it["isOnline"] }
+    json("edge", "list", "edge-routers", "-j").fetch("data").any? { it["isOnline"] }
   rescue RuntimeError, JSON::ParserError
     false
   end

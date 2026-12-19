@@ -1,5 +1,4 @@
 require "ffi"
-require "socket"
 
 module Ziti
   # The zitilib part of libziti (ziti-sdk-c includes/ziti/zitilib.h). Calls that
@@ -34,7 +33,7 @@ module Ziti
     class << self
       def version = VersionInfo.new(ziti_get_version)[:version]
 
-      # Each Ziti_load_context call makes a new context, so share one per identity.
+      # Each load makes a new context, so share one per identity.
       def context(identity)
         @contexts_lock.synchronize { @contexts[identity] ||= load_context(identity) }
       end

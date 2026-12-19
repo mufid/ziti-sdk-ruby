@@ -15,11 +15,13 @@ class BindFailureTest < IntegrationTest
     assert_includes error.message, "no-such-service"
   end
 
-  def test_a_failed_bind_leaves_no_file_descriptor_behind
+  # libziti threads open and close descriptors of their own, so allow some drift
+  # but not one leaked socket per failed bind.
+  def test_failed_binds_do_not_leak_file_descriptors
     open_fds = -> { Dir.children("/dev/fd").size }
     before = open_fds.call
-    5.times { assert_raises(Ziti::Error) { Ziti::Server.bind(service: "no-such-service", identity: server_identity) } }
+    10.times { assert_raises(Ziti::Error) { Ziti::Server.bind(service: "no-such-service", identity: server_identity) } }
 
-    assert_equal before, open_fds.call
+    assert_operator open_fds.call - before, :<, 5
   end
 end

@@ -9,11 +9,19 @@ class IntegrationTest < Minitest::Test
     @network = ZitiNetwork.instance
   end
 
+  def after_teardown
+    @network&.wait_until_service_is_unhosted
+    super
+  end
+
   def server_identity = @network.identity("ruby-server")
 
   def client_identity = @network.identity("ruby-client")
 
-  def dial(service = ZitiNetwork::SERVICE, identity: client_identity) = Dial.connect(service, identity:)
+  def dial(service = ZitiNetwork::SERVICE, identity: client_identity)
+    @network.wait_until_service_is_hosted
+    Dial.connect(service, identity:)
+  end
 
   # [status, body] of a GET over Ziti. HTTP/1.0 keeps the response free of chunking.
   def http_get(path = "/", service: ZitiNetwork::SERVICE)

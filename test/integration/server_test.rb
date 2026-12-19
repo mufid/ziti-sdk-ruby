@@ -39,11 +39,14 @@ class ServerTest < IntegrationTest
     assert_equal "ruby-client", accepted.value.caller_id
   end
 
-  def test_closing_the_server_releases_the_service
+  def test_closing_the_server_releases_the_service_and_a_second_close_is_harmless
+    @network.wait_until_service_is_hosted
+
+    @server.close
     @server.close
 
     assert_predicate @server, :closed?
-    @server.close # a second close is harmless
+    @network.wait_until_service_is_unhosted
   end
 
   def test_accept_nonblock_reports_that_nothing_waits

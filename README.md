@@ -126,6 +126,8 @@ The accepted `Ziti::Connection` is a `TCPSocket`, so Puma reads and writes it li
 - The loopback port is open to local processes. They are dropped at accept, but they can connect.
   `Ziti::Server` has no `sysaccept` for this reason.
 - The prebuilt Linux library links `libssl.so.3`.
+- The controller learns of a new host a moment after the bind returns (under 50 ms on a local
+  network). A client that dials in that moment fails, so retry the first dial.
 
 ## Development
 
