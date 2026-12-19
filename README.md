@@ -3,7 +3,8 @@
 Serve a Rails or Rack app on an [OpenZiti](https://openziti.io) service through Puma.
 The app opens no TCP port to the network. Ziti clients reach it through the overlay.
 
-The gem calls the prebuilt libziti (ziti-sdk-c 1.24.0) over FFI. It only hosts a service.
+On CRuby the gem calls the prebuilt libziti (ziti-sdk-c 1.24.0) over FFI. On JRuby it calls
+ziti-sdk-jvm 0.36.1, behind the same Ruby API (see [JRuby](#jruby)). It only hosts a service.
 It has no dial API, no intercepts and no enrollment API. Use the `ziti` CLI for those.
 
 ## Install
@@ -13,9 +14,9 @@ It has no dial API, no intercepts and no enrollment API. Use the `ziti` CLI for 
 gem "ziti", require: false
 ```
 
-The gem needs Ruby 4.0 or newer. `gem install` runs an extension that downloads libziti for
-your platform (macOS or Linux, arm64 or x86_64) and checks its sha256. The download needs no
-`unzip`. The file goes to `vendor/libziti/<version>/` inside the installed gem.
+The gem needs Ruby 4.0 or newer. On JRuby see [JRuby](#jruby). On CRuby, `gem install` runs an extension
+that downloads libziti for your platform (macOS or Linux, arm64 or x86_64) and checks its sha256. The
+download needs no `unzip`. The file goes to `vendor/libziti/<version>/` inside the installed gem.
 
 - Offline or custom build: set `ZITI_LIBRARY` to the path of a libziti file. The install then
   skips the download, and the gem loads that file.
@@ -133,7 +134,7 @@ The accepted `Ziti::Connection` is a `TCPSocket`, so Puma reads and writes it li
 - Hosting only. There is no dial API, no intercept and no enrollment API.
 - The loopback port is open to local processes. In single mode they are dropped at accept, but
   they can connect. `Ziti::Server` has no `sysaccept` for this reason.
-- The prebuilt Linux library links `libssl.so.3`.
+- On CRuby, the prebuilt Linux library links `libssl.so.3`.
 - A client that dials in the first moment after the bind (under 50 ms on a local network) fails,
   because the controller does not know the new host yet, so retry the first dial.
 - If the identity loses its Bind permission, or the service is deleted, the listener stops for good.
@@ -142,12 +143,46 @@ The accepted `Ziti::Connection` is a `TCPSocket`, so Puma reads and writes it li
 - A controller or router restart needs no app restart. libziti rebinds on its own (tested, up to
   20 seconds), and clients that dial meanwhile fail.
 
+## JRuby
+
+On JRuby the gem runs on [ziti-sdk-jvm](https://github.com/openziti/ziti-sdk-jvm) 0.36.1 with the same Ruby API:
+`plugin :ziti`, `bind "ziti://<service>"`, `ZITI_IDENTITY`, `Ziti::Server` and `Connection#caller_id`.
+JRuby cannot adopt the native file descriptor that libziti hands out, so the FFI path is not open to it.
+
+- It needs JRuby 10.1 (Ruby 4.0) and JDK 21 or newer. It is tested on JRuby 10.1.3.1 with Temurin 25.
+- RubyGems and Bundler pick the java platform gem. It has no extension and no dependency. It carries
+  32 jars (27 MB, a 25 MB gem), so `gem install` downloads nothing more. `Jars.lock` pins the jar tree.
+- Puma single mode only. Puma has no cluster mode on JRuby.
+- `Ziti::Server` is a `TCPServer` on `127.0.0.1`, as on CRuby. A bridge thread relays every Ziti
+  connection to it, so each byte is copied one more time and each connection takes two threads.
+  A local process can dial the loopback port and accept drops it, as on CRuby.
+- The SDK logs through slf4j-simple to stderr at warn level. Set
+  `JRUBY_OPTS="-J-Dorg.slf4j.simpleLogger.defaultLogLevel=debug"` for more. `ZITI_LOG` is libziti's setting
+  and does nothing here.
+- On JDK 24 and newer, JNA prints a "restricted method" warning once. `JRUBY_OPTS="-J--enable-native-access=ALL-UNNAMED"`
+  silences it.
+
+The SDK reacts more slowly than libziti in two cases. Measured against a local quickstart network:
+
+| | libziti (CRuby) | ziti-sdk-jvm (JRuby) |
+| --- | --- | --- |
+| `Ziti::Server.bind` with no Bind policy, or an unknown service, raises `Ziti::Error` after | 0.1 to 0.2 s | 5 s |
+| a bound listener notices that its Bind policy is gone, wakes `select` and raises `Ziti::Error` after | 1 s | 65 s |
+
+After a lost service the contract is the same: one `Ziti::Error` that names the service, then nothing more
+wakes `select`. A controller or router restart needs no app restart: the SDK rebinds on its own, and in
+one run a dial worked again 28 seconds after the restart.
+
 ## Development
 
 ```sh
 bundle install
 bundle exec rake test
 ```
+
+On JRuby, `rake test` first runs `rake jars`, which vendors the SDK jars into `lib/ziti/jars` (ignored by git)
+and rewrites `Jars.lock`. The gemspec builds a different gem on each engine, so delete `Gemfile.lock` when you switch
+between CRuby and JRuby. The libziti unit tests and the Puma cluster test run on CRuby only.
 
 The integration tests need the `ziti` CLI on `PATH`. They skip with a message when it is missing.
 They start `ziti edge quickstart` on free loopback ports with a temporary `HOME`, create identities
