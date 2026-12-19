@@ -7,5 +7,4 @@ group :development do
   gem "puma"
   gem "rack"
   gem "rails"
-  gem "rake"
 end
