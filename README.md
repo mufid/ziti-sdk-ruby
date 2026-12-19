@@ -14,8 +14,8 @@ gem "ziti", require: false
 ```
 
 The gem needs Ruby 4.0 or newer. `gem install` runs an extension that downloads libziti for
-your platform (macOS or Linux, arm64 or x86_64) and checks its sha256. The file goes to
-`vendor/libziti/<version>/` inside the installed gem.
+your platform (macOS or Linux, arm64 or x86_64) and checks its sha256. The download needs no
+`unzip`. The file goes to `vendor/libziti/<version>/` inside the installed gem.
 
 - Offline or custom build: set `ZITI_LIBRARY` to the path of a libziti file. The install then
   skips the download, and the gem loads that file.
@@ -116,19 +116,23 @@ libziti makes it a real listening socket on `127.0.0.1` and, for every Ziti clie
 that port and bridges the Ziti connection to it.
 The Puma bind scheme adds this `Ziti::Server`, a `TCPServer`, to Puma's listeners, so Puma's
 select and accept loop run unchanged.
-Puma's accept calls `Ziti_accept`, which returns the connection with the caller's identity name
-and closes any connection that libziti did not make, such as a local process that dials the
-loopback port.
+In single mode, Puma's accept calls `Ziti_accept`, which returns the connection with the caller's
+identity name and closes any connection that libziti did not make, such as a local process that
+dials the loopback port. In cluster mode, a forked worker cannot call libziti, so its
+`Ziti_accept` is a plain `accept(2)` with no caller name and no filter.
 The accepted `Ziti::Connection` is a `TCPSocket`, so Puma reads and writes it like any socket.
 
 ## Limits
 
 - Puma only. The gem prepends to `Puma::Binder#parse`. It is tested with Puma 8.2.
-- `caller_id` is `nil` in Puma cluster workers. libziti runs its loop in the parent, and a forked
-  worker can only accept. Requests are served as usual.
+- In Puma cluster mode (`workers` above 0), `caller_id` is `nil`, and any local process can reach
+  the app through the loopback port, as with ziti-edge-tunnel in host mode in front of an app on
+  127.0.0.1. libziti runs its loop in the parent, and a forked worker can only accept. Requests
+  are served as usual. Inside a container the loopback is the container's own. Use single mode
+  (threads) on a host shared with untrusted local processes.
 - Hosting only. There is no dial API, no intercept and no enrollment API.
-- The loopback port is open to local processes. They are dropped at accept, but they can connect.
-  `Ziti::Server` has no `sysaccept` for this reason.
+- The loopback port is open to local processes. In single mode they are dropped at accept, but
+  they can connect. `Ziti::Server` has no `sysaccept` for this reason.
 - The prebuilt Linux library links `libssl.so.3`.
 - A client that dials in the first moment after the bind (under 50 ms on a local network) fails,
   because the controller does not know the new host yet, so retry the first dial.
