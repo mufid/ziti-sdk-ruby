@@ -10,7 +10,7 @@ module Ziti
   module Libziti
     VERSION = "1.24.0"
 
-    PLATFORMS = {
+    ASSET_SHA256 = {
       "Darwin-arm64" => "a380cd58cbe74da854ce9a1d8f9e87cbcca97913bfc002d9bd6ebdf28f908fbd",
       "Darwin-x86_64" => "af05fbd6321df95cf91b995ec84c2eecf3ef3b284b1623bc97e75d2e4691e6ab",
       "Linux-arm64" => "a1967b39f6afdda7893f558c9ecd33db44454b64fd025c94558d03d062858d51",
@@ -35,7 +35,7 @@ module Ziti
       end
 
       # Downloads the pinned release asset and stores its libziti under vendor/. Safe to rerun.
-      def fetch!(platform: self.platform, url: asset_url(platform), sha256: PLATFORMS.fetch(platform), root: ROOT)
+      def fetch!(platform: self.platform, url: asset_url(platform), sha256: ASSET_SHA256.fetch(platform), root: ROOT)
         target = vendored_path(platform:, root:)
         return target if File.file?(target)
 
@@ -55,7 +55,7 @@ module Ziti
         os = RbConfig::CONFIG["host_os"][/darwin|linux/]&.capitalize
         cpu = RbConfig::CONFIG["host_cpu"].sub("aarch64", "arm64").sub("amd64", "x86_64")
         "#{os}-#{cpu}".tap do |name|
-          raise Error, "no prebuilt libziti for #{RbConfig::CONFIG["host"]}" unless PLATFORMS.key?(name)
+          raise Error, "no prebuilt libziti for #{RbConfig::CONFIG["host"]}" unless ASSET_SHA256.key?(name)
         end
       end
 

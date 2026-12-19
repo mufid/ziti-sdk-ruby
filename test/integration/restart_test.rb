@@ -14,7 +14,7 @@ class RestartTest < IntegrationTest
     @network&.stop
   end
 
-  def start_network = ZitiNetwork.new.tap(&:start)
+  def default_network = ZitiNetwork.new.tap(&:start)
 
   def test_the_same_server_serves_again_after_the_controller_and_router_restart
     @server = Ziti::Server.bind(service: ZitiNetwork::SERVICE, identity: server_identity)

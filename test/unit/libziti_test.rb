@@ -96,8 +96,8 @@ class LibzitiTest < Minitest::Test
   end
 
   def test_every_platform_has_a_pinned_checksum
-    assert_equal %w[Darwin-arm64 Darwin-x86_64 Linux-arm64 Linux-x86_64], Ziti::Libziti::PLATFORMS.keys.sort
-    assert Ziti::Libziti::PLATFORMS.values.all? { it.match?(/\A\h{64}\z/) }
+    assert_equal %w[Darwin-arm64 Darwin-x86_64 Linux-arm64 Linux-x86_64], Ziti::Libziti::ASSET_SHA256.keys.sort
+    assert Ziti::Libziti::ASSET_SHA256.values.all? { it.match?(/\A\h{64}\z/) }
   end
 
   private

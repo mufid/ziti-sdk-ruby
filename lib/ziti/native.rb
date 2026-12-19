@@ -54,12 +54,12 @@ module Ziti
       def load_context(identity)
         handle = FFI::MemoryPointer.new(:uint32)
         code = Ziti_load_context_with_timeout(handle, identity, LOAD_TIMEOUT_MS)
-        raise_error(code, "cannot load Ziti identity #{identity_label(identity)}") unless code.zero?
+        raise_error(code, "cannot load Ziti identity #{redacted_identity(identity)}") unless code.zero?
 
         handle.read_uint32
       end
 
-      def identity_label(identity) = identity.lstrip.start_with?("{") ? "(inline JSON)" : identity.inspect
+      def redacted_identity(identity) = identity.lstrip.start_with?("{") ? "(inline JSON)" : identity.inspect
     end
 
     Ziti_lib_init()
