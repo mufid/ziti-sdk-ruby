@@ -14,4 +14,14 @@ class IntegrationTest < Minitest::Test
   def client_identity = @network.identity("ruby-client")
 
   def dial(service = ZitiNetwork::SERVICE, identity: client_identity) = Dial.connect(service, identity:)
+
+  # [status, body] of a GET over Ziti. HTTP/1.0 keeps the response free of chunking.
+  def http_get(path = "/", service: ZitiNetwork::SERVICE)
+    socket = dial(service)
+    socket.write("GET #{path} HTTP/1.0\r\nHost: #{service}\r\n\r\n")
+    head, body = socket.read.split("\r\n\r\n", 2)
+    [head[%r{\AHTTP/1\.\d (\d+)}, 1].to_i, body]
+  ensure
+    socket&.close
+  end
 end

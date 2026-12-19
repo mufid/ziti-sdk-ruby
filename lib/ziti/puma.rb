@@ -1,3 +1,4 @@
+require "ziti"
 require "puma"
 require "puma/binder"
 require "uri"
