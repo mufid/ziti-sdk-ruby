@@ -43,7 +43,8 @@ module Ziti
       code = Native.Ziti_last_error
       return would_block(exception) if code == Errno::EAGAIN::Errno
 
-      fail_for_good(code)
+      fail_for_good(code) if code.negative?
+      Native.raise_error(code, "cannot accept on Ziti service #{service.inspect}")
     end
 
     def accept
@@ -74,14 +75,14 @@ module Ziti
       Connection.for_fd(fd).tap { it.caller_id = id unless id.empty? }
     end
 
-    # libziti leaves a connection pending on the socket after the service is lost
-    # (the Bind policy is gone, or the service is deleted), so select would wake
-    # for ever on a listener that cannot accept. Take that connection off, and
-    # fail once instead of on every wake-up.
+    # libziti reports a lost service (the Bind policy is gone, or the service is
+    # deleted) as a negative Ziti code, and leaves a connection pending on the
+    # socket, so select would wake for ever on a listener that cannot accept.
+    # Take that connection off, and fail once instead of on every wake-up.
+    # A positive code is an errno from accept(2) (ECONNABORTED, EMFILE) and passes.
     def fail_for_good(code)
       drain_pending
-      reason = code.negative? ? Native.ziti_errorstr(code) : SystemCallError.new(nil, code).message
-      raise Error.new("Ziti service #{service.inspect} failed: #{reason}. It cannot accept again until the app restarts and binds again.", code: (code if code.negative?))
+      raise Error.new("Ziti service #{service.inspect} failed: #{Native.ziti_errorstr(code)}. It cannot accept again until the app restarts and binds again.", code:)
     end
 
     def drain_pending
