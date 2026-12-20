@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZITI_VERSION: "2.0.9"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            ziti_platform: linux-amd64
+            ziti_sha256: 630b08e9ae6a3d0e2d95397983fd53794edc4b1f413efbcd03b50869f1fd3c7c
+          - os: macos-latest
+            ziti_platform: darwin-arm64
+            ziti_sha256: b6a6bea3de54992ede4d5b49c3cbd563d8982b84d21dd312d5114069f0b2d14a
+    steps:
+      # v7 detects a SHA-256 repository. Older majors fail to fetch one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The repository commits no Gemfile.lock. setup-ruby runs `bundle lock` and keys the cache on the result.
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+
+      - name: Install the ziti CLI
+        env:
+          ZITI_PLATFORM: ${{ matrix.ziti_platform }}
+          ZITI_SHA256: ${{ matrix.ziti_sha256 }}
+        run: |
+          asset="ziti-${ZITI_PLATFORM}-${ZITI_VERSION}.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$asset" \
+            "https://github.com/openziti/ziti/releases/download/v${ZITI_VERSION}/${asset}"
+          echo "${ZITI_SHA256}  $RUNNER_TEMP/$asset" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP/bin" ziti
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # Without the CLI on PATH the integration tests skip and the run stays green.
+      - name: Check the ziti CLI is on PATH
+        run: ziti --version
+
+      - name: Unit and integration tests
+        run: bundle exec rake test
+
+      - name: Install check
+        run: bundle exec rake gem_check
