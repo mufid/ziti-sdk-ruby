@@ -39,6 +39,51 @@ else
   end
 
   task test: :libziti
+
+  desc "Build the CRuby and JRuby gems of HEAD into pkg/ and print the gem push commands. " \
+       "JRUBY names the rvm JRuby (default jruby-10.1.3.1); JAVA_HOME defaults to sdkman's current Java"
+  task :build do
+    require "bundler"
+    require "fileutils"
+    require "rubygems/package"
+    require "tmpdir"
+
+    head = `git rev-parse --short HEAD`.strip
+    jruby_env = {"JAVA_HOME" => ENV.fetch("JAVA_HOME") { File.expand_path("~/.sdkman/candidates/java/current") }}
+    jruby = ["rvm", ENV.fetch("JRUBY", "jruby-10.1.3.1"), "do", "jruby", "-S"]
+    pkg = File.expand_path("pkg", __dir__)
+    FileUtils.mkdir_p(pkg)
+
+    # The gems come from an export of HEAD, so they match the commit you tag, and a stray file under lib/
+    # cannot slip into the gemspec's globs.
+    built = Bundler.with_unbundled_env do
+      Dir.mktmpdir("ziti-build") do |src|
+        sh "git", "archive", "--output", File.join(src, "head.tar"), "HEAD"
+        sh "tar", "-xf", "head.tar", chdir: src
+
+        sh "gem", "build", "ziti.gemspec", chdir: src
+
+        lock = File.read(File.join(src, "ziti-jars.lock"))
+        sh jruby_env, *jruby, "rake", "jars", chdir: src
+        abort "rake jars changed ziti-jars.lock. Commit the new lock first." if File.read(File.join(src, "ziti-jars.lock")) != lock
+        sh jruby_env, *jruby, "gem", "build", "ziti.gemspec", chdir: src
+
+        Dir[File.join(src, "*.gem")].sort_by { it.end_with?("-java.gem") ? 0 : 1 }.map do |gem|
+          FileUtils.mv(gem, pkg)
+          File.join("pkg", File.basename(gem))
+        end
+      end
+    end
+
+    version = Gem::Package.new(built.first).spec.version
+    puts "", "Built ziti #{version} from #{head}:"
+    built.each { puts format("  %-28s %8.1f KB", it, File.size(it) / 1e3) }
+    puts "Uncommitted changes are not in these gems." unless `git status --porcelain --untracked-files=no`.empty?
+    puts "", "Push both, one right after the other, java first. gem push asks for your MFA code."
+    puts "(Until both exist, java first makes a CRuby install fail loudly; CRuby first gives JRuby a gem that cannot load.)"
+    built.each { puts "  gem push #{it}" }
+    puts "", "Then tag the commit:", "  git tag v#{version} #{head} && git push origin v#{version}"
+  end
 end
 
 task default: :test

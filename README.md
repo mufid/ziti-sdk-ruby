@@ -188,6 +188,19 @@ The integration tests need the `ziti` CLI on `PATH`. They skip with a message wh
 They start `ziti edge quickstart` on free loopback ports with a temporary `HOME`, create identities
 and a service, and stop everything when the suite ends.
 
+## Release
+
+Bump `Ziti::VERSION`, commit, then run under CRuby:
+
+```sh
+bundle exec rake build
+```
+
+It builds `pkg/ziti-<version>.gem` and `pkg/ziti-<version>-java.gem` from HEAD. The java gem is built with
+`rvm jruby-10.1.3.1 do` (set `JRUBY` for another rvm JRuby) and `JAVA_HOME` from sdkman unless you set it.
+The task then prints the `gem push` and `git tag` commands. Run them yourself: the gem requires MFA, so
+`gem push` asks for your one-time code.
+
 ## License
 
 Apache-2.0, like ziti-sdk-c.

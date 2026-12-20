@@ -9,6 +9,12 @@ Gem::Specification.new do |spec|
   spec.summary = "Serve a Rack or Rails app on an OpenZiti service through Puma"
   spec.license = "Apache-2.0"
   spec.required_ruby_version = ">= 4.0"
+  spec.homepage = "https://github.com/mufid/ziti-sdk-ruby"
+  spec.metadata = {
+    "source_code_uri" => spec.homepage,
+    "bug_tracker_uri" => "#{spec.homepage}/issues",
+    "rubygems_mfa_required" => "true"
+  }
 
   cruby_only = Dir["lib/ziti/{libziti,native,server}.rb"]
   jvm_only = Dir["lib/ziti/jvm.rb", "lib/ziti/jvm/**/*.rb"]
