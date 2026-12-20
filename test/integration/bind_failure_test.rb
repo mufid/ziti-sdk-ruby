@@ -1,7 +1,8 @@
 require "integration_test"
 
 class BindFailureTest < IntegrationTest
-  FAILED_BINDS = 30
+  # The SDK waits 5s for the controller to list a service before it refuses the bind, so 6 binds take 30s.
+  FAILED_BINDS = RUBY_ENGINE == "jruby" ? 6 : 30
 
   def test_binding_a_service_without_a_bind_policy_raises_an_error_naming_the_service
     error = assert_raises(Ziti::Error) do

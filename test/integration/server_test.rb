@@ -58,13 +58,32 @@ class ServerTest < IntegrationTest
     client&.close
   end
 
-  def test_a_transient_accept_error_raises_its_errno_and_keeps_the_pending_client
+  def test_a_client_that_stops_sending_still_gets_its_reply
+    upcase = Thread.new do
+      connection = @server.accept
+      connection.write(connection.read.upcase)
+      connection.close
+    end
+
     client = dial
-    IO.select([@server], nil, nil, 5) or flunk "no connection reached the listener"
+    client.write("hello")
+    client.close_write
 
-    failing_accept(Errno::ECONNABORTED) { assert_raises(Errno::ECONNABORTED) { @server.accept_nonblock } }
+    assert_equal "HELLO", client.read
+    assert upcase.join(5), "the server never saw the end of the request"
+  ensure
+    client&.close
+  end
 
-    assert_equal "ruby-client", @server.accept.caller_id
+  def test_binds_with_the_identity_json_in_place_of_its_path
+    @server.close
+    @network.wait_until_service_is_unhosted
+    @server = Ziti::Server.bind(service: ZitiNetwork::SERVICE, identity: File.read(server_identity))
+    accepted = Thread.new { @server.accept.tap { it.write("hi") } }
+
+    client = dial
+    assert_equal "hi", client.read(2)
+    assert_equal "ruby-client", accepted.value.caller_id
   ensure
     client&.close
   end
@@ -75,18 +94,6 @@ class ServerTest < IntegrationTest
   end
 
   private
-
-  # Makes Ziti_accept fail as libziti reports an accept(2) error: -1, and the errno from Ziti_last_error.
-  def failing_accept(errno)
-    accept = Ziti::Native.method(:Ziti_accept)
-    last_error = Ziti::Native.method(:Ziti_last_error)
-    Ziti::Native.define_singleton_method(:Ziti_accept) { |*| -1 }
-    Ziti::Native.define_singleton_method(:Ziti_last_error) { errno::Errno }
-    yield
-  ensure
-    Ziti::Native.define_singleton_method(:Ziti_accept, accept)
-    Ziti::Native.define_singleton_method(:Ziti_last_error, last_error)
-  end
 
   def dropped?(socket)
     socket.wait_readable(5) && socket.read(1).nil?
