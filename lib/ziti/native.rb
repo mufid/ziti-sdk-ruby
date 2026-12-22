@@ -17,6 +17,7 @@ module Ziti
     attach_function :Ziti_listen, [:int, :int], :int, blocking: true
     attach_function :Ziti_accept, [:int, :pointer, :int], :int, blocking: true
     attach_function :Ziti_close, [:int], :int, blocking: true
+    attach_function :Ziti_lib_shutdown, [], :void, blocking: true
     attach_function :Ziti_last_error, [], :int
     attach_function :ziti_errorstr, [:int], :string
     attach_function :ziti_get_version, [], :pointer
@@ -63,5 +64,10 @@ module Ziti
     end
 
     Ziti_lib_init()
+
+    # libziti runs a thread that only Ziti_lib_shutdown stops. ffi unloads libziti when Ruby exits, and a thread
+    # that still runs then crashes the process. A finalizer, and not at_exit: Ruby runs it after the last at_exit
+    # block and the last thread, and either could still call libziti, which hangs or crashes after the shutdown.
+    ObjectSpace.define_finalizer(@contexts, proc { Ziti_lib_shutdown() })
   end
 end
