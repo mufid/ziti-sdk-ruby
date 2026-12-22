@@ -3,7 +3,7 @@
 Serve a Rails or Rack app on an [OpenZiti](https://openziti.io) service through Puma.
 The app opens no TCP port to the network. Ziti clients reach it through the overlay.
 
-On CRuby the gem calls the prebuilt libziti (ziti-sdk-c 1.24.0) over FFI. On JRuby it calls
+On CRuby the gem calls the prebuilt libziti (ziti-sdk-c 1.25.0) over FFI. On JRuby it calls
 ziti-sdk-jvm 0.36.1, behind the same Ruby API (see [JRuby](#jruby)). It only hosts a service.
 It has no dial API, no intercepts and no enrollment API. Use the `ziti` CLI for those.
 

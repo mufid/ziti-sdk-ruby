@@ -8,13 +8,13 @@ require "zip"
 module Ziti
   # Finds, and on request downloads, the prebuilt libziti from the ziti-sdk-c releases.
   module Libziti
-    VERSION = "1.24.0"
+    VERSION = "1.25.0"
 
     ASSET_SHA256 = {
-      "Darwin-arm64" => "a380cd58cbe74da854ce9a1d8f9e87cbcca97913bfc002d9bd6ebdf28f908fbd",
-      "Darwin-x86_64" => "af05fbd6321df95cf91b995ec84c2eecf3ef3b284b1623bc97e75d2e4691e6ab",
-      "Linux-arm64" => "a1967b39f6afdda7893f558c9ecd33db44454b64fd025c94558d03d062858d51",
-      "Linux-x86_64" => "f8e9e8f803bbf80d1f98fdfc7d4c12caeb3ff70dd9178ef130ad5fc9eeec97a5"
+      "Darwin-arm64" => "cb303726727c31982174c3f095323f84d3df9d88e9d5a75c361a3177e002be9e",
+      "Darwin-x86_64" => "99ac00bb6309a1bdda22e1a8e86fb023846856aea5a088d7a35ac19e6d7cf436",
+      "Linux-arm64" => "49f38c95143f12d7425bb76238d5d21b52e01ea05867fa37eaf9c14fd0596d57",
+      "Linux-x86_64" => "0fab8f095aa4d714790ca6cee00c367e16777df99f24d91472ce756efc7e7776"
     }.freeze
 
     ROOT = File.expand_path("../..", __dir__)
