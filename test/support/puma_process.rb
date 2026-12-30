@@ -7,7 +7,7 @@ require "tmpdir"
 class PumaProcess
   BOOT_TIMEOUT = 90
 
-  def initialize(rackup:, identity:, service:, workers: 0)
+  def initialize(rackup:, identity:, service:, workers: 0, config: "")
     @dir = Dir.mktmpdir("ziti-puma")
     File.write(config_ru, rackup)
     File.write(puma_rb, <<~RUBY)
@@ -15,6 +15,7 @@ class PumaProcess
       bind "ziti://#{service}?identity=#{URI.encode_www_form_component(identity)}"
       workers #{workers}
       threads 1, 4
+      #{config}
     RUBY
     @workers = workers
   end
@@ -28,6 +29,8 @@ class PumaProcess
     stop
     raise
   end
+
+  def phased_restart = Process.kill("USR1", @pid)
 
   def stop
     return unless @pid
@@ -44,6 +47,9 @@ class PumaProcess
   end
 
   def log = File.exist?(log_path) ? File.read(log_path) : ""
+
+  # In boot order, the replaced workers of a phased restart included.
+  def worker_pids = log.scan(/^\[\d+\] - Worker \d+ \(PID: (\d+)\) booted in/).flatten.map(&:to_i)
 
   def cleanup
     stop

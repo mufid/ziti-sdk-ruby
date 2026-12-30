@@ -20,6 +20,7 @@ module Ziti
     attach_function :Ziti_last_error, [], :int
     attach_function :ziti_errorstr, [:int], :string
     attach_function :ziti_get_version, [], :pointer
+    attach_function :dlopen, [:string, :int], :pointer
 
     # Without a timeout, loading an identity whose controller is down waits for
     # ever, and a call in libziti cannot be interrupted (not even by Ctrl-C).
@@ -60,6 +61,15 @@ module Ziti
       end
 
       def redacted_identity(identity) = identity.lstrip.start_with?("{") ? "(inline JSON)" : identity.inspect
+    end
+
+    # A forked child has none of libziti's threads. When it exits, ffi unloads libziti, and libuv then joins threads
+    # that only the parent has, which segfaults on Linux. libziti has an exit handler for this, but an unload runs it
+    # too late. So the child takes a reference that nobody closes: libziti stays loaded, and its handler runs in time.
+    # Not needed once ziti-sdk-c bundles a libuv newer than 1.53.0 (https://github.com/libuv/libuv/pull/5438).
+    loaded_by = Process.pid
+    ObjectSpace.define_finalizer(@contexts) do
+      dlopen(ffi_libraries.first.name, FFI::DynamicLibrary::RTLD_LAZY) unless Process.pid == loaded_by
     end
 
     Ziti_lib_init()
