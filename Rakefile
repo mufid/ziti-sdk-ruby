@@ -5,6 +5,7 @@ jruby = RUBY_ENGINE == "jruby"
 cruby_only_tests = %w[
   test/unit/libziti_test.rb
   test/unit/native_test.rb
+  test/integration/exit_test.rb
   test/integration/libziti_accept_test.rb
   test/integration/fork_test.rb
 ]
